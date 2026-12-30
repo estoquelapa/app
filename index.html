@@ -154,6 +154,13 @@ details .vazio{border:0;border-top:1px solid #efe8f4;border-radius:0}
 @media(max-width:1180px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.dash{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"alerta graf" "prod prod";grid-template-rows:auto}}
 @media(max-width:700px){.kpis{gap:10px}.kpi{padding:14px}.kpi svg{display:none}.dash{grid-template-columns:minmax(0,1fr);grid-template-areas:"alerta" "graf" "prod";gap:14px}.cartao{padding:16px}
 .tab,.tab tbody{display:block}.tab thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.tab tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.75fr) 104px;gap:8px 10px;padding:14px 0;border-bottom:1px solid #efe8f4}.tab tr:last-child{border:0}.tab td{padding:0;border:0}.tab .m,.tab .st{grid-column:1/-1}.tab .n{text-align:left;font-size:17px;font-weight:650}.tab td[data-t]::before{content:attr(data-t);display:block;font-size:14px;font-weight:400;color:var(--suave);white-space:normal}.nivel{width:100%}.tab .st{display:flex;align-items:center;justify-content:space-between;gap:10px}.tab .st .mais{text-align:right}}
+/* Ferramentas */
+.quadro{margin-bottom:28px;padding:18px;border-radius:16px;background:#fff;border:1px solid #e6ddee}.quadro h2{margin:0 0 12px;font-size:20px;letter-spacing:-.015em;font-weight:650}.quadro ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:10px;margin:0;padding:0;list-style:none}
+.quadro li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px;border-radius:12px;background:#f4f1f7;line-height:1.3}.quadro li b{font-weight:600;color:var(--suave)}.quadro small{display:block;margin-top:2px;font-size:14px;color:var(--suave)}.quadro .fe{color:#7a4800;font-weight:600}
+.quadro .tem{padding:5px 10px;border-radius:8px;background:#e6e0ec;color:#51475c;font-size:14px;font-weight:600;white-space:nowrap}.quadro .sim{background:#eaf7ef}.quadro .sim b{font-size:18px;font-weight:650;color:var(--tinta)}.quadro .sim .tem{background:#176034;color:#fff}.fd{display:flex;flex-direction:column;align-items:flex-end;gap:2px;text-align:right}
+.lista.fer li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) 250px;align-items:center;gap:4px 20px}
+.fer .fe{color:#7a4800;font-weight:600}.fb{display:flex;flex-wrap:wrap;gap:0 18px;justify-content:flex-end}.fora{padding:3px 8px;border-radius:8px;background:#ebe8ef;color:#51475c;font-size:14px;font-weight:600}
+@media(max-width:700px){.lista.fer li{grid-template-columns:minmax(0,1fr)}.fb{justify-content:flex-start}.abas button{flex:1 1 auto;padding:0 6px;font-size:14px}.num{margin-left:4px}}
 /* Menu lateral do supervisor no computador */
 @media(min-width:1000px){#app.sup .barra{position:sticky;top:0;z-index:3}#app.sup .barra>div{max-width:none;height:72px;padding:0 24px}#app.sup .miolo{max-width:1440px;margin:0 auto;padding:28px 28px 56px 236px}
 #app.sup .abas{position:fixed;z-index:2;left:0;top:72px;bottom:0;width:208px;margin:0;padding:18px 12px;flex-direction:column;border:0;border-radius:0;background:#4d0678}#app.sup .abas button{display:flex;align-items:center;width:100%;min-height:50px;padding:0 16px;color:#f0e0fa;text-align:left}#app.sup .abas button:hover{background:#ffffff1a}#app.sup .abas [aria-current]{background:#8a2fc0!important;color:#fff}#app.sup .num{margin-left:auto}}
@@ -223,17 +230,19 @@ async function buscarDados(){
   if(!eu.ativo)throw new Aviso('Seu cadastro está desativado. Avise o supervisor.');
   if(!eu.equipe_id)throw new Aviso('Seu cadastro está sem equipe. Avise o supervisor.');
   const sup=eu.papel==='SUPERVISOR';
-  const [eq,locais,saldos,pend,mov,gente]=await Promise.all([
+  const [eq,locais,saldos,pend,mov,gente,ferr]=await Promise.all([
     tudo('equipamentos?select=id,codigo,nome,unidade&order=nome,id'),
     tudo('locais_estoque?select=id,almoxarifado_id,tecnico_id&order=id'),
     tudo('saldos?select=local_id,equipamento_id,saldo_total,saldo_reservado,estoque_minimo,estoque_ideal&order=local_id,equipamento_id'),
     tudo('movimentacoes?select='+COLS+'&status=eq.PENDENTE&order=solicitado_em,id'),
     api('movimentacoes?select='+COLS+'&status=neq.PENDENTE&order=solicitado_em.desc&limit=10'),
-    sup?tudo('perfis?select=id,nome,papel,ativo,id_vivo&order=nome,id'):rpc('sf_tecnicos_da_equipe')]);
+    sup?tudo('perfis?select=id,nome,papel,ativo,id_vivo&order=nome,id'):rpc('sf_tecnicos_da_equipe'),
+    // Se falhar, o estoque abre do mesmo jeito
+    rpc('sf_ferramentas').catch(e=>{if(!sessao)throw e;return{erro:/Função não encontrada/.test(e.message)?'Falta rodar o arquivo Ferramentas.sql no Supabase.':'Não consegui ler as ferramentas agora. Toque em Atualizar.',tipos:[],pessoas:[],lista:[],historico:[]}})]);
   // Baixas dos últimos 30 dias; se falhar, o painel abre sem esse dado
   let usos=null;
   if(sup)try{const h=new Date();h.setHours(0,0,0,0);h.setDate(h.getDate()-29);usos=await tudo('movimentacoes?select=id,equipamento_id,quantidade,solicitado_em&tipo=eq.UTILIZACAO&status=eq.CONFIRMADA&solicitado_em=gte.'+h.toISOString()+'&order=solicitado_em,id')}catch(e){if(!sessao)throw e}
-  const d={usos,eu,sup,itens:new Map(eq.map(e=>[e.id,e])),nomes:new Map([[eu.id,eu.nome]]),donos:new Map(),dep:new Set(),saldo:new Map(),pend,mov,tecnicos:[],ids:new Map(),meu:null};
+  const d={ferr,usos,eu,sup,itens:new Map(eq.map(e=>[e.id,e])),nomes:new Map([[eu.id,eu.nome]]),donos:new Map(),dep:new Set(),saldo:new Map(),pend,mov,tecnicos:[],ids:new Map(),meu:null};
   for(const p of gente||[]){const pid=p.id||p.tecnico_id||p.perfil_id,n=p.nome||p.tecnico_nome;if(!pid)continue;d.nomes.set(pid,n||'Técnico');d.ids.set(pid,p.id_vivo||'');
     if(p.local_id)d.donos.set(p.local_id,pid);
     if(pid!==eu.id&&p.ativo!==false&&(!p.papel||p.papel==='TECNICO'))d.tecnicos.push({id:pid,nome:n||'Técnico',idv:p.id_vivo||''})}
@@ -270,21 +279,21 @@ const cabeca=t=>`<div class="cab"><h1>${t}</h1><button type="button" class="mais
 const simples=t=>String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 function listaGeral(){const o=saldoDe(D.dep),f=simples(filtro),l=[...D.itens.values()].filter(e=>simples(e.nome+' '+e.codigo).includes(f));
   return l.length?`<ul class="lista">${l.map(e=>linhaSaldo(e.id,o.get(e.id)||{livre:0,res:0,min:null})).join('')}</ul>`:vazio(D.itens.size?'Nenhum material com esse nome ou código.':'O catálogo de equipamentos está vazio.')}
-function desenhar(){$('app').classList.toggle('sup',D.sup&&D.dep.size>0);$('app').classList.toggle('painel',D.sup&&aba==='saldo'&&D.dep.size>0);$('quem').textContent=D.eu.nome;D.sup?(aba==='saldo'?telaSaldo():telaSupervisor()):telaTecnico()}
+function desenhar(){$('app').classList.toggle('sup',D.sup&&D.dep.size>0);$('app').classList.toggle('painel',D.sup&&aba==='saldo'&&D.dep.size>0);$('quem').textContent=D.eu.nome;D.sup?(aba==='saldo'?telaSaldo():aba==='ferr'?telaFerramentas():telaSupervisor()):telaTecnico()}
 function telaTecnico(){
-  if(!D.meu){$('miolo').innerHTML=cabeca('Meu material')+vazio('Seu cadastro ainda não tem um local de estoque. Avise o supervisor.');return}
+  if(!D.meu){$('miolo').innerHTML=cabeca('Meu material')+quadroFerr()+vazio('Seu cadastro ainda não tem um local de estoque. Avise o supervisor.');return}
   const p=D.pend.filter(x=>x.destino_id===D.meu),env=D.pend.filter(x=>x.origem_id===D.meu);
-  $('miolo').innerHTML=cabeca('Meu material')+`<div class="cols"><div>`+
+  $('miolo').innerHTML=cabeca('Meu material')+quadroFerr()+`<div class="cols"><div>`+
   (p.length?bloco('Para você confirmar',cartoes(p)):'')+
-  bloco('Comigo agora',listaSaldo(saldoDe([D.meu])))+`</div><div><div class="acoes">${botao('baixa','Dar baixa',1)}${botao('transferir','Transferir')}${botao('devolver','Devolver')}</div>`+
+  bloco('Material comigo',listaSaldo(saldoDe([D.meu])))+`</div><div><div class="acoes">${botao('baixa','Dar baixa',1)}${botao('transferir','Transferir')}${botao('devolver','Devolver')}</div>`+
   (env.length?bloco('Aguardando confirmação',espera(env)):'')+historico()+`</div></div>`}
 function listaTecnicos(){
   const locais=new Map([...D.donos].map(([l,t])=>[t,l])),p=simples(filtroTec).split(/\s+/),l=D.tecnicos.filter(t=>p.every(x=>simples(t.nome+' '+t.idv).includes(x)));
   // Sobrou só um na busca: já abre o material dele
   return l.length?l.map(t=>`<details${filtroTec.trim()&&l.length===1?' open':''}><summary>${esc(t.nome)}<small>${t.idv?'ID '+esc(t.idv):'Sem ID'}</small></summary>${locais.has(t.id)?listaSaldo(saldoDe([locais.get(t.id)])):vazio('Sem local de estoque.')}<div class="pe"><button type="button" class="mais" data-a="editar" data-id="${t.id}">Editar cadastro</button><button type="button" class="mais" data-a="senha" data-id="${t.id}">Gerar nova senha</button></div></details>`).join(''):vazio('Nenhum técnico com esse ID ou nome.')}
-// Menu do supervisor; o número avisa devoluções esperando confirmação
-function menu(){const n=D.pend.filter(x=>D.dep.has(x.destino_id)).length;
-  return `<nav class="abas" aria-label="Menu">${[['saldo','Saldo'],['mov','Movimentação']].map(([k,t])=>`<button type="button" data-a="aba" data-id="${k}"${aba===k?' aria-current="page"':''}>${t}${k==='mov'&&n?`<span class="num" aria-label="${n} para confirmar">${n}</span>`:''}</button>`).join('')}</nav>`}
+// Menu do supervisor; o número avisa o que espera a confirmação dele
+function menu(){const av={mov:D.pend.filter(x=>D.dep.has(x.destino_id)).length,ferr:paraMim().length};
+  return `<nav class="abas" aria-label="Menu">${[['saldo','Saldo'],['mov','Movimentação'],['ferr','Ferramentas']].map(([k,t])=>`<button type="button" data-a="aba" data-id="${k}"${aba===k?' aria-current="page"':''}>${t}${av[k]?`<span class="num" aria-label="${av[k]} para confirmar">${av[k]}</span>`:''}</button>`).join('')}</nav>`}
 // Saldo de cada material: depósito, técnicos e quanto falta pedir
 function posicao(){
   const dep=saldoDe(D.dep),tec=saldoDe(D.donos.keys());
@@ -326,6 +335,64 @@ function telaSupervisor(){
   bloco('Com os técnicos',D.tecnicos.length?`<input class="busca" id="buscaTec" type="search" placeholder="Buscar por ID ou nome" aria-label="Buscar técnico" value="${esc(filtroTec)}"><div id="tecs">${listaTecnicos()}</div>`:vazio('Nenhum técnico cadastrado na equipe.'))+historico()+`</div></div>`;
   $('busca').addEventListener('input',e=>{filtro=e.target.value;$('geral').innerHTML=listaGeral()});
   if($('buscaTec'))$('buscaTec').addEventListener('input',e=>{filtroTec=e.target.value;$('tecs').innerHTML=listaTecnicos()})}
+// ===================== FERRAMENTAS COMPARTILHADAS =====================
+let filtroFerr='';
+const nomeFerr=f=>f.tipo+' '+String(f.numero).padStart(2,'0');
+const dia=t=>new Date(t).toLocaleDateString('pt-BR');
+const paraMim=()=>D.ferr.lista.filter(f=>f.t_id&&f.t_para===D.eu.id);
+const cartoesFerr=()=>paraMim().map(f=>`<article class="pend"><h3>${esc(nomeFerr(f))}</h3><p class="txt">${esc(f.com)} está passando esta ferramenta para você.</p><div class="par"><button type="button" class="acao" data-a="frecusar" data-id="${f.t_id}">Recusar</button><button type="button" class="acao p" data-a="faceitar" data-id="${f.t_id}">Recebi</button></div></article>`).join('');
+const botoesFerr=f=>`<div class="fb">${f.t_id?`<button type="button" class="mais" data-a="fcancelar" data-id="${f.t_id}">Cancelar transferência</button>`:f.ativa?`<button type="button" class="mais" data-a="ftransferir" data-id="${f.id}">Transferir</button>`:''}${D.sup?`<button type="button" class="mais" data-a="feditar" data-id="${f.id}">Editar</button>`:''}</div>`;
+const esperaFerr=f=>f.t_id?`<small class="fe">Aguardando ${esc(f.t_nome)} confirmar</small>`:'';
+// Quadro do técnico: cada tipo de ferramenta, com o número e se está com ele
+function quadroFerr(){
+  if(D.ferr.erro)return bloco('Ferramentas',vazio('Não consegui ler as ferramentas agora.'));
+  const minhas=D.ferr.lista.filter(f=>f.com_id===D.eu.id);
+  return cartoesFerr()+`<section class="quadro"><h2>Ferramentas</h2><ul>${D.ferr.tipos.map(t=>{const l=minhas.filter(f=>f.tipo===t);
+    return l.length?l.map(f=>`<li class="sim"><span><b>${esc(nomeFerr(f))}</b><small>Desde ${dia(f.desde)}${f.ativa?'':' · fora de uso'}</small>${esperaFerr(f)}</span><span class="fd"><span class="tem">Está comigo</span>${botoesFerr(f)}</span></li>`).join(''):`<li><span><b>${esc(t)}</b></span><span class="tem">Não está comigo</span></li>`}).join('')}</ul></section>`}
+function listaFerr(){
+  const p=simples(filtroFerr).split(/\s+/),l=D.ferr.lista.filter(f=>p.every(x=>simples([nomeFerr(f),f.com,f.sup,f.t_nome||''].join(' ')).includes(x)));
+  return l.length?`<ul class="lista fer">${l.map(f=>`<li><span><b>${esc(nomeFerr(f))}</b><small>Responsável: ${esc(f.sup)}</small></span><span>${f.ativa?'':'<span class="fora">Fora de uso</span> '}Com ${esc(f.com_id===D.eu.id?'você':f.com)}<small>Desde ${dia(f.desde)}</small>${esperaFerr(f)}</span>${botoesFerr(f)}</li>`).join('')}</ul>`:vazio(D.ferr.lista.length?'Nenhuma ferramenta ou pessoa com esse nome.':'Nenhuma ferramenta cadastrada. Toque em Cadastrar ferramentas para começar.')}
+// Quantas existem de cada tipo e quantas são de cada supervisor
+function resumoFerr(){const g=new Map();
+  for(const f of D.ferr.lista)if(f.ativa){const t=g.get(f.tipo)||new Map();t.set(f.sup_id,{n:f.sup,q:(t.get(f.sup_id)?.q||0)+1});g.set(f.tipo,t)}
+  return g.size?bloco('Quantidade',`<ul class="lista">${[...g].map(([t,m])=>{const v=[...m.values()];return `<li><span>${esc(t)}<small>${esc(v.map(x=>x.n+': '+x.q).join(' · '))}</small></span><span class="q">${v.reduce((a,x)=>a+x.q,0)}</span></li>`}).join('')}</ul>`):''}
+function telaFerramentas(){
+  if(!D.dep.size)return telaSupervisor();
+  if(D.ferr.erro){$('miolo').innerHTML=menu()+cabeca('Ferramentas')+vazio(esc(D.ferr.erro));return}
+  const h=D.ferr.historico;
+  $('miolo').innerHTML=menu()+cabeca('Ferramentas')+`<div class="acoes">${botao('fnova','Cadastrar ferramentas',1)}</div>`+
+  (paraMim().length?bloco('Para você confirmar',cartoesFerr()):'')+
+  bloco('Com quem está',`<input class="busca" id="buscaFerr" type="search" placeholder="Buscar por ferramenta ou pessoa" aria-label="Buscar ferramenta" value="${esc(filtroFerr)}"><div id="ferrs">${listaFerr()}</div>`)+
+  `<div class="cols"><div>${resumoFerr()}</div><div>${h.length?bloco('Últimas transferências',`<ul class="lista">${h.map(x=>`<li><span>${esc(nomeFerr(x))}: de ${esc(x.de)} para ${esc(x.para)}<small>${({CONFIRMADA:'Confirmada',RECUSADA:'Recusada',CANCELADA:'Cancelada'})[x.status]} · ${quando(x.em)}</small></span></li>`).join('')}</ul>`):''}</div></div>`;
+  $('buscaFerr').addEventListener('input',e=>{filtroFerr=e.target.value;$('ferrs').innerHTML=listaFerr()})}
+const escolha=(id,t,l,v)=>`<label class="rot" for="${id}">${t}<select id="${id}">${l.map(([k,n])=>`<option value="${esc(k)}"${k===v?' selected':''}>${esc(n)}</option>`).join('')}</select></label>`;
+const supsFerr=()=>D.ferr.pessoas.filter(p=>p.papel==='SUPERVISOR').map(p=>[p.id,p.nome]);
+// Abre o formulário e grava; "ler" confere os campos e devolve a chamada
+function dialogoFerr(tit,corpo,ok,ler){
+  const d=$('dlg');d.innerHTML=`<h2 id="dlgT">${tit}</h2>`+corpo+rodape('Cancelar',ok);
+  $('dx').onclick=()=>d.close();
+  $('ok').onclick=async()=>{if(enviando)return;const c=ler();if(!c)return;
+    $('de').textContent='';ocupar(true,'Salvando...');d.querySelectorAll('select').forEach(x=>x.disabled=true);
+    try{await rpc(...c);enviando=false;d.close();if(c[0]==='sf_transferir_ferramenta')brilhar();carregar()}
+    catch(e){enviando=false;if(!sessao)return;
+      // Sem resposta: fecha para ninguém gravar em dobro sem conferir
+      if(e.semResposta){d.close();await carregar();if(D)avisar('A conexão caiu. Toque em Atualizar e confira se foi gravado antes de tentar de novo.');return}
+      ocupar(false,ok);d.querySelectorAll('select').forEach(x=>x.disabled=false);$('de').textContent=e.message}};
+  d.showModal()}
+const abrirNovaFerr=()=>dialogoFerr('Cadastrar ferramentas',
+  '<p class="txt">O app dá os números em sequência, sem repetir. As ferramentas começam com o supervisor, que depois transfere para o técnico.</p>'+escolha('ft','Ferramenta',D.ferr.tipos.map(t=>[t,t]),'OTDR')+escolha('fs','Supervisor responsável',supsFerr(),D.eu.id)+campo('fq','Quantidade','type="number" inputmode="numeric" min="1" max="50" step="1" value="1"'),'Cadastrar',
+  ()=>{const q=Number($('fq').value);if(!Number.isInteger(q)||q<1||q>50){$('de').textContent='Informe uma quantidade de 1 a 50.';$('fq').focus();return null}
+    return['sf_cadastrar_ferramentas',{p_tipo:$('ft').value,p_supervisor:$('fs').value,p_quantidade:q}]});
+function abrirTransfFerr(id){
+  const f=D.ferr.lista.find(x=>x.id===id);if(!f)return;
+  const l=D.ferr.pessoas.filter(p=>p.id!==f.com_id).map(p=>[p.id,(p.id===D.eu.id?'Eu ('+p.nome+')':p.nome)+(p.papel==='SUPERVISOR'?' · supervisor':p.idv?' · ID '+p.idv:'')]);
+  dialogoFerr('Transferir '+esc(nomeFerr(f)),`<p class="txt">${f.com_id===D.eu.id?'A ferramenta continua com você':'Hoje está com '+esc(f.com)+'. Ela só muda de mão'} ${f.com_id===D.eu.id?'até a outra pessoa confirmar que recebeu.':'quando a outra pessoa confirmar que recebeu.'}</p>`+escolha('fp','Para quem',[['','Escolha'],...l],''),'Transferir',
+  ()=>{if(!$('fp').value){$('de').textContent='Escolha quem vai receber.';$('fp').focus();return null}return['sf_transferir_ferramenta',{p_id:id,p_para:$('fp').value}]})}
+function abrirEdicaoFerr(id){
+  const f=D.ferr.lista.find(x=>x.id===id);if(!f)return;
+  const s=supsFerr();if(!s.some(x=>x[0]===f.sup_id))s.unshift([f.sup_id,f.sup]);
+  dialogoFerr('Editar '+esc(nomeFerr(f)),escolha('fs','Supervisor responsável',s,f.sup_id)+escolha('fa','Situação',[['1','Em uso'],['0','Fora de uso (manutenção, perda ou descarte)']],f.ativa?'1':'0'),'Salvar',
+  ()=>['sf_editar_ferramenta',{p_id:id,p_supervisor:$('fs').value,p_ativa:$('fa').value==='1'}])}
 // Clarão nas fibras quando um material é movimentado
 let apagar;
 function brilhar(){const a=$('app');clearTimeout(apagar);a.classList.remove('clarao');void a.offsetWidth;a.classList.add('clarao');apagar=setTimeout(()=>a.classList.remove('clarao'),2200)}
@@ -336,7 +403,7 @@ async function carregar(){
   catch(e){if(g===geracao&&sessao){const m=e instanceof Aviso?e.message:'Não consegui ler os dados.';if(!(e instanceof Aviso))console.error(e);
     if(D)avisar(m+' A tela pode estar desatualizada.');else $('miolo').innerHTML=`<p class="vazio">${esc(m)}</p><div class="acoes" style="margin-top:16px">${botao('atualizar','Tentar de novo',1)}</div>`}return false}
   finally{if(g===geracao)carregando=false}}
-function abrirApp(){D=null;filtro='';filtroTec='';aba='saldo';situ='todos';document.body.classList.add('logado');$('quem').textContent=sessao.email;$('miolo').innerHTML=vazio('Carregando seu estoque...');scrollTo(0,0);if(sessao.trocar)pedirSenha();else carregar()}
+function abrirApp(){D=null;filtro='';filtroTec='';filtroFerr='';aba='saldo';situ='todos';document.body.classList.add('logado');$('quem').textContent=sessao.email;$('miolo').innerHTML=vazio('Carregando seu estoque...');scrollTo(0,0);if(sessao.trocar)pedirSenha();else carregar()}
 function sairPara(t){geracao++;D=null;guardar(null);enviando=false;if($('dlg').open)$('dlg').close();$('miolo').innerHTML='';document.body.classList.remove('logado');$('app').classList.remove('sup','painel');$('password').value='';status.textContent=t||''}
 
 // ===================== MOVIMENTAÇÕES =====================
@@ -500,16 +567,19 @@ $('miolo').addEventListener('click',async e=>{const b=e.target.closest('[data-a]
   if(n==='limites')return abrirLimites(b.dataset.id);
   if(n==='csvgeral'||n==='csvtec'){b.disabled=true;b.textContent='Exportando...';const ok=await carregar();
     if(ok)n==='csvgeral'?csvGeral():csvTecnicos();else if(sessao&&D){desenhar();avisar('Não consegui ler o estoque atual, então não exportei. Confira sua internet e tente de novo.')}return}
+  if(n==='fnova')return abrirNovaFerr();
+  if(n==='ftransferir')return abrirTransfFerr(b.dataset.id);
+  if(n==='feditar')return abrirEdicaoFerr(b.dataset.id);
   if(n==='cadastrar')return abrirCadastro();
   if(n==='editar')return abrirEdicao(b.dataset.id);
   if(n==='senha')return abrirNovaSenha(b.dataset.id);
   if(n==='atualizar'){b.disabled=true;b.textContent='Atualizando...';await carregar();if(b.isConnected){b.disabled=false;b.textContent=D?'Atualizar':'Tentar de novo'}return}
   $('miolo').querySelectorAll('button').forEach(x=>x.disabled=true);enviando=true;
   let m='';
-  try{for(const id of b.dataset.id.split(' '))await(n==='cancelar'?rpc('sf_cancelar_movimentacao',{p_movimentacao:id}):rpc('sf_decidir_movimentacao',{p_movimentacao:id,p_aceitar:n==='aceitar'}))}
+  try{for(const id of b.dataset.id.split(' '))await(n==='fcancelar'?rpc('sf_cancelar_ferramenta',{p_transferencia:id}):n==='faceitar'||n==='frecusar'?rpc('sf_decidir_ferramenta',{p_transferencia:id,p_aceitar:n==='faceitar'}):n==='cancelar'?rpc('sf_cancelar_movimentacao',{p_movimentacao:id}):rpc('sf_decidir_movimentacao',{p_movimentacao:id,p_aceitar:n==='aceitar'}))}
   catch(x){m=x.semResposta?'A conexão caiu. Toque em Atualizar e confira o que foi registrado.':x.message}
   enviando=false;if(!sessao)return;
-  if(!m&&n==='aceitar')brilhar();
+  if(!m&&(n==='aceitar'||n==='faceitar'))brilhar();
   const ok=await carregar();if(!ok&&sessao)$('miolo').querySelectorAll('button').forEach(x=>x.disabled=false);if(m)avisar(m)});
 // Ao voltar para a tela, busca o que mudou
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&D&&!enviando&&!carregando&&!$('dlg').open&&!(document.activeElement&&document.activeElement.classList.contains('busca')))carregar()});
